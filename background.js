@@ -5,7 +5,7 @@ const FALLBACK_CONFIG = {
   baseUrl: "https://api.aicodemirror.net",
   apiKey: '',
   model: "gemini-4-hydrogen",
-  maxTokens: 1200
+  maxTokens: 4096
 };
 
 async function loadConfig() {
@@ -165,7 +165,7 @@ chrome.runtime.onConnect.addListener((port) => {
             model,
             messages: msg.messages,
             stream: true,
-            max_tokens: Number(cfg.maxTokens) || 1200,
+            max_tokens: Number(cfg.maxTokens) || FALLBACK_CONFIG.maxTokens,
           };
 
       const response = await fetch(endpoint, {
@@ -193,6 +193,56 @@ chrome.runtime.onConnect.addListener((port) => {
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
+      let sawDelta = false;
+      let finishReason = '';
+      let blockReason = '';
+
+      const handleDataLine = (dataStr) => {
+        if (dataStr === '[DONE]') return { terminal: 'done' };
+
+        try {
+          const parsed = JSON.parse(dataStr);
+          if (parsed?.error?.message) {
+            return { terminal: 'error', error: parsed.error.message };
+          }
+          if (isGemini) {
+            const feedbackReason = parsed?.promptFeedback?.blockReason;
+            if (feedbackReason) blockReason = feedbackReason;
+            const candidateFinish = parsed?.candidates?.[0]?.finishReason;
+            if (candidateFinish) finishReason = candidateFinish;
+            const delta = extractGeminiText(parsed);
+            if (delta.length > 0) {
+              sawDelta = true;
+              port.postMessage({ type: 'delta', content: delta });
+            }
+          } else {
+            const delta = parsed?.choices?.[0]?.delta?.content;
+            if (typeof delta === 'string' && delta.length > 0) {
+              sawDelta = true;
+              port.postMessage({ type: 'delta', content: delta });
+            }
+          }
+        } catch (_) {
+          // 忽略心跳或非 JSON 注释行
+        }
+        return null;
+      };
+
+      const processLines = (lines) => {
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line || !line.startsWith('data:')) continue;
+          const result = handleDataLine(line.slice(5).trim());
+          if (!result) continue;
+          if (result.terminal === 'done') {
+            port.postMessage({ type: 'done' });
+            return result;
+          }
+          port.postMessage({ type: 'error', error: result.error });
+          return result;
+        }
+        return null;
+      };
 
       while (true) {
         const { done, value } = await reader.read();
@@ -202,35 +252,58 @@ chrome.runtime.onConnect.addListener((port) => {
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || '';
 
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line || !line.startsWith('data:')) continue;
-          const dataStr = line.slice(5).trim();
-          if (dataStr === '[DONE]') {
-            port.postMessage({ type: 'done' });
-            return;
-          }
+        const handled = processLines(lines);
+        if (handled) return;
+      }
 
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const handled = processLines(buffer.split(/\r?\n/));
+        if (handled) return;
+      }
+
+      // 流式响应未返回任何正文时，回退到一次性 generateContent 再尝试一次
+      if (isGemini && !sawDelta) {
+        const fallbackEndpoint = buildGeminiUrl(cfg.baseUrl, model, false);
+        const fallbackRes = await fetch(fallbackEndpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(buildGeminiBody(msg.messages, cfg.maxTokens)),
+          signal: controller.signal,
+        });
+        if (!fallbackRes.ok) {
+          let detail = 'HTTP ' + fallbackRes.status;
           try {
-            const parsed = JSON.parse(dataStr);
-            if (parsed?.error?.message) {
-              port.postMessage({ type: 'error', error: parsed.error.message });
-              return;
-            }
-            if (isGemini) {
-              const delta = extractGeminiText(parsed);
-              if (delta.length > 0) {
-                port.postMessage({ type: 'delta', content: delta });
-              }
-            } else {
-              const delta = parsed?.choices?.[0]?.delta?.content;
-              if (typeof delta === 'string' && delta.length > 0) {
-                port.postMessage({ type: 'delta', content: delta });
-              }
-            }
-          } catch (_) {
-            // 忽略心跳或非 JSON 注释行
-          }
+            const errJson = await fallbackRes.json();
+            if (errJson?.error?.message) detail = errJson.error.message;
+          } catch (_) {}
+          port.postMessage({ type: 'error', error: '接口返回错误：' + detail });
+          return;
+        }
+        const fallbackData = await fallbackRes.json();
+        if (fallbackData?.error?.message) {
+          port.postMessage({ type: 'error', error: fallbackData.error.message });
+          return;
+        }
+        const fallbackText = extractGeminiText(fallbackData);
+        if (fallbackText.length > 0) {
+          port.postMessage({ type: 'delta', content: fallbackText });
+          port.postMessage({ type: 'done' });
+          return;
+        }
+        const finalBlockReason = fallbackData?.promptFeedback?.blockReason || blockReason;
+        const finalFinishReason = fallbackData?.candidates?.[0]?.finishReason || finishReason;
+        if (finalBlockReason) {
+          port.postMessage({ type: 'error', error: '模型未返回正文，响应被拦截：' + finalBlockReason });
+          return;
+        }
+        if (finalFinishReason === 'MAX_TOKENS') {
+          port.postMessage({ type: 'error', error: '模型输出达到长度上限且未返回正文，请重试或调高 maxTokens。' });
+          return;
+        }
+        if (finalFinishReason) {
+          port.postMessage({ type: 'error', error: '模型未返回正文（finishReason: ' + finalFinishReason + '）' });
+          return;
         }
       }
 
