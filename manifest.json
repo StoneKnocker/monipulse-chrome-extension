@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MoniPulse — 智能网页摘要助手",
   "version": "1.0.0",
-  "description": "仿 Monica.im 的极速中文摘要插件：在 Google 搜索结果页与 GitHub 项目主页加载完成后，自动通过 OpenAI 兼容接口流式总结并支持快速追问。",
+  "description": "仿 Monica.im 的极速中文摘要插件：在 Google 搜索结果页与 GitHub 项目主页加载完成后，自动通过 Gemini 或 OpenAI 兼容接口流式总结。",
   "permissions": [
     "storage"
   ],

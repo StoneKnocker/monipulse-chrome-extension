@@ -12,30 +12,39 @@
           <span class="brand-mark">M</span>
           <h1 class="brand-name">MoniPulse</h1>
         </div>
-        <span class="brand-sub">OpenAI 格式中文摘要插件</span>
+        <span class="brand-sub">Gemini / OpenAI 中文摘要插件</span>
       </header>
 
       <form id="settings-form" class="popup-form">
         <section class="field-group">
+          <label for="apiFormat">接口协议</label>
+          <select id="apiFormat">
+            <option value="gemini">Gemini (generateContent / streamGenerateContent)</option>
+            <option value="openai">OpenAI 兼容 (/chat/completions)</option>
+          </select>
+        </section>
+
+        <section class="field-group">
           <label for="baseUrl">API Base URL</label>
-          <input id="baseUrl" type="url" placeholder="https://api.openai.com/v1" required />
+          <input id="baseUrl" type="url" placeholder="https://api.aicodemirror.net" required />
           <div class="preset-row">
-            <button type="button" class="preset-btn" data-url="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
-            <button type="button" class="preset-btn" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
-            <button type="button" class="preset-btn" data-url="https://api.moonshot.cn/v1" data-model="moonshot-v1-8k">Moonshot</button>
-            <button type="button" class="preset-btn" data-url="http://localhost:11434/v1" data-model="qwen2.5:7b">Ollama</button>
+            <button type="button" class="preset-btn" data-format="gemini" data-url="https://api.aicodemirror.net" data-model="gemini-4-hydrogen">Gemini</button>
+            <button type="button" class="preset-btn" data-format="openai" data-url="https://api.openai.com/v1" data-model="gpt-4o-mini">OpenAI</button>
+            <button type="button" class="preset-btn" data-format="openai" data-url="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
+            <button type="button" class="preset-btn" data-format="openai" data-url="https://api.moonshot.cn/v1" data-model="moonshot-v1-8k">Moonshot</button>
+            <button type="button" class="preset-btn" data-format="openai" data-url="http://localhost:11434/v1" data-model="qwen2.5:7b">Ollama</button>
           </div>
         </section>
 
         <section class="field-group">
           <label for="apiKey">API Key（仅保存在本地 Chrome）</label>
-          <input id="apiKey" type="password" placeholder="sk-...（Ollama 本地可留空）" autocomplete="off" />
+          <input id="apiKey" type="password" placeholder="AIza... / sk-...（Ollama 本地可留空）" autocomplete="off" />
         </section>
 
         <section class="field-row">
           <div class="field-group flex-1">
             <label for="model">模型名称</label>
-            <input id="model" type="text" placeholder="gpt-4o-mini" required />
+            <input id="model" type="text" placeholder="gemini-4-hydrogen" required />
           </div>
           <div class="field-group w-theme">
             <label for="themeMode">卡片外观</label>

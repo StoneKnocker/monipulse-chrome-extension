@@ -248,13 +248,8 @@
         subtitle: ctx.owner + '/' + ctx.repo,
         detectDark: detectGithubDark,
         themeMode: cfg.themeMode || 'auto',
-        model: cfg.model || 'gpt-4o-mini',
+        model: cfg.model || window.MONIPULSE_DEFAULTS.model,
         autoStart: cfg.autoSummarizeGithub !== false,
-        suggestedQuestions: [
-          '这个项目如何在本地快速安装并跑起来？',
-          '它适合什么规模和场景的工程使用？',
-          '和同领域常见开源替代方案相比有什么优势？',
-        ],
         initialMessages: [
           { role: 'system', content: cfg.githubPrompt },
           { role: 'user', content: userPrompt },

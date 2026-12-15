@@ -295,88 +295,6 @@
       white-space: nowrap;
     }
 
-    .mp-thread {
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--mp-border);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .mp-turn-user {
-      background: var(--mp-accent-soft);
-      color: var(--mp-text);
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 500;
-    }
-
-    .mp-turn-assistant {
-      padding-left: 2px;
-    }
-
-    .mp-followups {
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px solid var(--mp-border);
-    }
-
-    .mp-quick-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-
-    .mp-quick-btn {
-      appearance: none;
-      border: 1px solid var(--mp-border);
-      background: var(--mp-surface);
-      color: var(--mp-text);
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 12px;
-      cursor: pointer;
-      text-align: left;
-      max-width: 100%;
-      white-space: normal;
-      overflow-wrap: anywhere;
-      transition: border-color 150ms ease, color 150ms ease;
-    }
-
-    .mp-quick-btn:hover:not(:disabled) {
-      border-color: var(--mp-accent);
-      color: var(--mp-accent);
-    }
-
-    .mp-quick-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    .mp-form {
-      display: flex;
-      gap: 8px;
-      min-width: 0;
-    }
-
-    .mp-input {
-      flex: 1;
-      min-width: 0;
-      border: 1px solid var(--mp-border);
-      background: var(--mp-surface);
-      color: var(--mp-text);
-      border-radius: 8px;
-      padding: 7px 11px;
-      font-size: 13px;
-      outline: none;
-    }
-
-    .mp-input:focus {
-      border-color: var(--mp-accent);
-    }
   `;
 
   function createSummaryWidget(options) {
@@ -387,7 +305,6 @@
       detectDark,
       themeMode,
       model,
-      suggestedQuestions,
       initialMessages,
       autoStart,
     } = options;
@@ -475,55 +392,19 @@
     body.className = 'mp-body';
 
     const summaryEl = document.createElement('div');
-    const threadEl = document.createElement('div');
-    threadEl.className = 'mp-thread';
-    threadEl.hidden = true;
-
-    const followupWrap = document.createElement('div');
-    followupWrap.className = 'mp-followups';
-
-    const quickList = document.createElement('div');
-    quickList.className = 'mp-quick-list';
-
-    const form = document.createElement('form');
-    form.className = 'mp-form';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'mp-input';
-    input.placeholder = '针对当前页面继续追问...';
-    const sendBtn = document.createElement('button');
-    sendBtn.type = 'submit';
-    sendBtn.className = 'mp-btn-primary';
-    sendBtn.textContent = '追问';
-
-    form.appendChild(input);
-    form.appendChild(sendBtn);
-    followupWrap.appendChild(quickList);
-    followupWrap.appendChild(form);
 
     body.appendChild(summaryEl);
-    body.appendChild(threadEl);
-    body.appendChild(followupWrap);
 
     card.appendChild(header);
     card.appendChild(body);
     shadow.appendChild(card);
 
     let activePort = null;
-    let isStreaming = false;
     let summaryText = '';
-    let conversation = initialMessages.slice();
-    let extraTurns = [];
 
     function setStreamingUI(streaming, statusLabel) {
-      isStreaming = streaming;
       stopBtn.hidden = !streaming;
       regenBtn.disabled = streaming;
-      sendBtn.disabled = streaming;
-      input.disabled = streaming;
-      quickList.querySelectorAll('button').forEach((b) => {
-        b.disabled = streaming;
-      });
       metaEl.textContent = subtitle + ' · ' + model + (statusLabel ? ' · ' + statusLabel : '');
     }
 
@@ -561,27 +442,6 @@
       summaryEl.appendChild(box);
     }
 
-    function renderThread(streamingLastTurn) {
-      threadEl.textContent = '';
-      if (extraTurns.length === 0) {
-        threadEl.hidden = true;
-        return;
-      }
-      threadEl.hidden = false;
-      extraTurns.forEach((turn, idx) => {
-        const q = document.createElement('div');
-        q.className = 'mp-turn-user';
-        q.textContent = turn.question;
-        threadEl.appendChild(q);
-
-        const a = document.createElement('div');
-        a.className = 'mp-turn-assistant';
-        const isLast = idx === extraTurns.length - 1;
-        window.MONIPULSE_RENDER_MD(a, turn.answer || '思考中...', Boolean(streamingLastTurn && isLast));
-        threadEl.appendChild(a);
-      });
-    }
-
     function disconnectPort() {
       if (activePort) {
         try {
@@ -611,7 +471,7 @@
           finished = true;
           disconnectPort();
           setStreamingUI(false, '请求失败');
-          onError(msg.error || '请求 OpenAI 接口失败');
+          onError(msg.error || '请求接口失败');
         }
       });
 
@@ -627,20 +487,16 @@
 
     function startSummary() {
       summaryText = '';
-      extraTurns = [];
-      conversation = initialMessages.slice();
-      renderThread(false);
       renderSkeleton();
 
       runStream(
-        conversation,
+        initialMessages,
         (chunk) => {
           summaryText += chunk;
           window.MONIPULSE_RENDER_MD(summaryEl, summaryText, true);
         },
         () => {
           window.MONIPULSE_RENDER_MD(summaryEl, summaryText || '未收到模型输出。', false);
-          conversation.push({ role: 'assistant', content: summaryText });
         },
         (errMsg) => {
           renderError(errMsg);
@@ -648,66 +504,18 @@
       );
     }
 
-    function askFollowUp(question) {
-      const q = question.trim();
-      if (!q || isStreaming) return;
-      input.value = '';
-
-      if (summaryText && conversation[conversation.length - 1]?.role !== 'assistant') {
-        conversation.push({ role: 'assistant', content: summaryText });
-      }
-      conversation.push({ role: 'user', content: q });
-      const turn = { question: q, answer: '' };
-      extraTurns.push(turn);
-      renderThread(true);
-
-      runStream(
-        conversation,
-        (chunk) => {
-          turn.answer += chunk;
-          renderThread(true);
-        },
-        () => {
-          renderThread(false);
-          conversation.push({ role: 'assistant', content: turn.answer });
-        },
-        (errMsg) => {
-          turn.answer = '请求失败：' + errMsg;
-          renderThread(false);
-        },
-      );
-    }
-
-    (suggestedQuestions || []).forEach((qText) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'mp-quick-btn';
-      btn.textContent = qText;
-      btn.addEventListener('click', () => askFollowUp(qText));
-      quickList.appendChild(btn);
-    });
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      askFollowUp(input.value);
-    });
-
     stopBtn.addEventListener('click', () => {
       disconnectPort();
       setStreamingUI(false, '已停止');
       if (summaryText) {
         window.MONIPULSE_RENDER_MD(summaryEl, summaryText, false);
       }
-      renderThread(false);
     });
 
     regenBtn.addEventListener('click', () => startSummary());
 
     copyBtn.addEventListener('click', async () => {
-      const fullMarkdown = [
-        summaryText,
-        ...extraTurns.map((t) => '\n\n**追问：' + t.question + '**\n\n' + t.answer),
-      ].join('');
+      const fullMarkdown = summaryText;
       if (!fullMarkdown.trim()) return;
       try {
         await navigator.clipboard.writeText(fullMarkdown);

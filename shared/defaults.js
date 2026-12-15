@@ -1,9 +1,10 @@
 // MoniPulse 默认配置（可通过扩展弹窗随时修改，保存在 chrome.storage.sync）
 (function () {
   window.MONIPULSE_DEFAULTS = {
-    baseUrl: "https://api.openai.com/v1",
+    apiFormat: "gemini",
+    baseUrl: "https://api.aicodemirror.net",
     apiKey: '',
-    model: "gpt-4o-mini",
+    model: "gemini-4-hydrogen",
     autoSummarizeGoogle: true,
     autoSummarizeGithub: true,
     themeMode: "auto",

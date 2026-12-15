@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const fields = {
+    apiFormat: document.getElementById('apiFormat'),
     baseUrl: document.getElementById('baseUrl'),
     apiKey: document.getElementById('apiKey'),
     model: document.getElementById('model'),
@@ -22,6 +23,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const stored = await chrome.storage.sync.get(null);
   const cfg = { ...window.MONIPULSE_DEFAULTS, ...stored };
 
+  fields.apiFormat.value =
+    stored.apiFormat ||
+    (String(cfg.baseUrl || '').includes('aicodemirror.net') || /^gemini/i.test(cfg.model || '')
+      ? 'gemini'
+      : 'openai');
   fields.baseUrl.value = cfg.baseUrl || '';
   fields.apiKey.value = cfg.apiKey || '';
   fields.model.value = cfg.model || '';
@@ -33,6 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      fields.apiFormat.value = btn.dataset.format || 'openai';
       fields.baseUrl.value = btn.dataset.url || '';
       fields.model.value = btn.dataset.model || '';
     });
@@ -41,6 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const nextConfig = {
+      apiFormat: fields.apiFormat.value,
       baseUrl: fields.baseUrl.value.trim().replace(/\/+$/, ''),
       apiKey: fields.apiKey.value.trim(),
       model: fields.model.value.trim(),
@@ -55,10 +63,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   testBtn.addEventListener('click', () => {
-    showStatus('正在测试 OpenAI 接口连接...', false);
+    const apiFormat = fields.apiFormat.value;
+    showStatus(apiFormat === 'gemini' ? '正在测试 Gemini 接口连接...' : '正在测试 OpenAI 接口连接...', false);
     chrome.runtime.sendMessage(
       {
         type: 'MONIPULSE_TEST_API',
+        apiFormat,
         baseUrl: fields.baseUrl.value.trim(),
         apiKey: fields.apiKey.value.trim(),
         model: fields.model.value.trim(),

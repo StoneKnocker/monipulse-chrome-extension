@@ -243,13 +243,8 @@
     subtitle: '已分析 ' + results.length + ' 条结果',
     detectDark: detectGoogleDark,
     themeMode: cfg.themeMode || 'auto',
-    model: cfg.model || 'gpt-4o-mini',
+    model: cfg.model || window.MONIPULSE_DEFAULTS.model,
     autoStart: cfg.autoSummarizeGoogle !== false,
-    suggestedQuestions: [
-      '用更通俗的语言解释核心结论',
-      '这些搜索结果之间有哪些分歧或注意点？',
-      '给我一个可直接执行的最佳实践步骤',
-    ],
     initialMessages: [
       { role: 'system', content: cfg.googlePrompt },
       { role: 'user', content: userLines.join('\n') },
